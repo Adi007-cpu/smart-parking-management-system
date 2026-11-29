@@ -23,7 +23,7 @@ Each member also prepares and presents their own slides.
 
 ## Project links
 
-- **Jira board (tasks, owners, sprints, timeline):** [PASTE JIRA SPACE URL HERE]
+- **Jira board (tasks, owners, sprints, timeline):** https://bmsit-team-parking.atlassian.net/jira/software/projects/SPMS/list?jql=project%20%3D%20SPMS%20ORDER%20BY%20cf%5B10019%5D%20ASC
 - **GitHub repository:** https://github.com/Adi007-cpu/smart-parking-management-system
 
 ## Tools used
