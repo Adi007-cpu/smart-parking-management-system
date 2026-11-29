@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Parking Management System</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 1.5rem auto; padding: 0 1rem; color: #1b1b1b; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.1rem; margin-top: 1.8rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; }
+  .slot { padding: 14px 6px; border-radius: 8px; text-align: center; font-weight: 600; border: 2px solid transparent; }
+  .slot small { display: block; font-weight: 400; font-size: .75rem; }
+  .free { background: #d8f5d0; } .occupied { background: #f8d0d0; } .reserved { background: #fdeebb; }
+  .accessible { border-color: #2a6fdb; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: .5rem 0; }
+  input[type=text], input[type=number], input[type=password] { padding: 8px; border: 1px solid #999; border-radius: 6px; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: #2a6fdb; color: #fff; cursor: pointer; }
+  button.alt { background: #555; }
+  #msg { min-height: 1.5rem; padding: 8px; border-radius: 6px; margin-top: .5rem; }
+  .ok { background: #e3f6e3; } .err { background: #fde3e3; }
+  .legend span { margin-right: 14px; font-size: .85rem; }
+  pre { background: #f3f3f3; padding: 10px; border-radius: 6px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Smart Parking Management System</h1>
+<p id="summary">Loading slots...</p>
+<div class="grid" id="grid"></div>
+<p class="legend"><span>&#x1F7E9; free</span><span>&#x1F7E5; occupied</span><span>&#x1F7E8; reserved</span><span>Blue border = accessible slot</span></p>
+
+<h2>Gate and driver actions</h2>
+<div class="row">
+  <input type="text" id="plate" placeholder="Plate number, e.g. KA01AB1234" maxlength="14">
+  <label><input type="checkbox" id="acc"> accessible slot</label>
+</div>
+<div class="row">
+  <button onclick="act('/api/entry')">Log entry</button>
+  <button onclick="act('/api/exit')">Log exit and pay</button>
+  <button class="alt" onclick="act('/api/book')">Reserve a slot</button>
+  <button class="alt" onclick="act('/api/simulate', true)">Simulate sensor event</button>
+</div>
+<div id="msg"></div>
+
+<h2>Admin</h2>
+<div class="row">
+  <input type="password" id="key" placeholder="Admin key">
+  <button class="alt" onclick="report()">View report</button>
+</div>
+<div class="row">
+  <input type="text" id="label" placeholder="New slot label" maxlength="10">
+  <select id="kind"><option value="regular">regular</option><option value="accessible">accessible</option></select>
+  <button class="alt" onclick="addSlot()">Add slot</button>
+</div>
+<div class="row">
+  <input type="number" id="rate" placeholder="Rate per hour" min="1" step="1">
+  <button class="alt" onclick="setRate()">Set rate</button>
+</div>
+<pre id="report">Enter the admin key and press View report.</pre>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function show(text, ok) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = ok ? "ok" : "err";
+}
+
+async function api(path, method = "GET", body = null, admin = false) {
+  const headers = { "Content-Type": "application/json" };
+  if (admin) headers["X-Admin-Key"] = $("key").value;
+  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid input");
+  return data;
+}
+
+async function loadSlots() {
+  try {
+    const d = await api("/api/slots");
+    $("summary").textContent = d.free + " of " + d.total + " slots free";
+    const grid = $("grid");
+    grid.replaceChildren();
+    for (const s of d.slots) {
+      const div = document.createElement("div");
+      div.className = "slot " + s.status + (s.kind === "accessible" ? " accessible" : "");
+      div.textContent = s.label;
+      const small = document.createElement("small");
+      small.textContent = s.status;
+      div.appendChild(small);
+      grid.appendChild(div);
+    }
+  } catch (e) { $("summary").textContent = "Could not load slots"; }
+}
+
+async function act(path, noBody = false) {
+  try {
+    const body = noBody ? null : { plate: $("plate").value, accessible: $("acc").checked };
+    const d = await api(path, "POST", body);
+    if (d.event === "exit") show("Simulated exit. Fee Rs " + d.fee + " (" + d.hours_billed + " h billed).", true);
+    else if (d.event === "entry") show("Simulated entry. Slot " + d.slot + " allocated.", true);
+    else if (path === "/api/entry") show("Entry logged. Go to slot " + d.slot + ".", true);
+    else if (path === "/api/exit") show("Exit logged. Fee: Rs " + d.fee + " (" + d.hours_billed + " h billed). Slot freed.", true);
+    else if (path === "/api/book") show("Slot " + d.slot + " reserved. Use the same plate at entry.", true);
+  } catch (e) { show(e.message, false); }
+  loadSlots();
+}
+
+async function report() {
+  try { $("report").textContent = JSON.stringify(await api("/api/admin/report", "GET", null, true), null, 2); }
+  catch (e) { $("report").textContent = e.message; }
+}
+
+async function addSlot() {
+  try {
+    await api("/api/admin/slots", "POST", { label: $("label").value, kind: $("kind").value }, true);
+    show("Slot added.", true);
+  } catch (e) { show(e.message, false); }
+  loadSlots();
+}
+
+async function setRate() {
+  try {
+    const d = await api("/api/admin/rate", "PUT", { rate: parseFloat($("rate").value) }, true);
+    show("Rate set to Rs " + d.rate + " per hour.", true);
+  } catch (e) { show(e.message, false); }
+}
+
+loadSlots();
+setInterval(loadSlots, 4000);
+</script>
+</body>
+</html>
