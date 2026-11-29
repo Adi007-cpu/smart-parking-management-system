@@ -17,12 +17,14 @@ flowchart LR
     GO -->|"Login details"| SYS
     GO -->|"Vehicle entry details"| SYS
     GO -->|"Vehicle exit details"| SYS
+    SYS -->|"Access granted or denied"| GO
     SYS -->|"Slot assignment or lot-full notice"| GO
     SYS -->|"Fee and receipt"| GO
 
     AD -->|"Login details"| SYS
-    AD -->|"Slot and rate configuration"| SYS
+    AD -->|"Slot and rate details"| SYS
     AD -->|"Report request"| SYS
+    SYS -->|"Access granted or denied"| AD
     SYS -->|"Configuration confirmation"| AD
     SYS -->|"Occupancy and revenue reports"| AD
 ```
